@@ -72,6 +72,9 @@ p+p{margin-top:1em}
   backface-visibility:hidden;
 }
 .card img{display:block;width:100%;height:100%;object-fit:cover;pointer-events:none}
+.card a{display:block;height:100%;cursor:inherit}
+.card a:focus-visible{outline-offset:-8px}
+.stage.open{cursor:pointer}
 .stage.left{cursor:w-resize}
 .stage.right{cursor:e-resize}
 .stage.dragging{cursor:grabbing}
@@ -116,14 +119,15 @@ p+p{margin-top:1em}
    PHOTOS: add, remove or reorder them here.
    w and h are the image's size in pixels (only the proportion matters).
    The first photo starts in the middle.
+   Add page: 'file-name.html' (or a full https:// address) to make a photo open a page when it is clicked in the middle.
    ===================================================================== */
 const PHOTOS = [
   { src: 'world cup.jpg',       w: 1920, h: 1080, name: 'World Cup subway screens' },
-  { src: 'central park.jpg',    w: 1170, h: 2048, name: 'Central Park Conservancy post' },
+  { src: 'central park.jpg',    w: 1170, h: 2048, name: 'Central Park Conservancy post', page: 'https://angelinaxie.my.canva.site/central-park-digital-marketing' },
   // trim hides the empty border around this picture: [left, top, width, height] as parts of the whole image
   { src: 'remixcx.png',         w: 1786, h: 1425, name: 'remixcx app screens', trim: [476 / 2732, 50 / 1536, 1786 / 2732, 1425 / 1536] },
   { src: 'bedroom.png',         w: 1080, h: 1080, name: '3D bedroom scene' },
-  { src: 'LIS book mockup.jpg', w: 3000, h: 2250, name: 'Home Is Strange book' },
+  { src: 'LIS book mockup.jpg', w: 3000, h: 2250, name: 'Home Is Strange book', page: 'home%20is%20strange.html' },
   { src: 'princessvspoop.png',  w: 1545, h: 2000, name: 'Princess vs. Poop game poster' },
   { src: 'ensoma.png',          w: 6588, h: 4396, name: 'ensoma app screens' },
   { src: 'mioraahs.jpg',        w: 1309, h: 1961, name: 'Jewelry portrait' },
@@ -148,6 +152,8 @@ const live = document.querySelector('.sr');
 const N = PHOTOS.length;
 const still = matchMedia('(prefers-reduced-motion: reduce)');
 
+let openIt = false;   // true when the last click was on the middle photo
+
 /* ---------- build the cards ---------- */
 const cards = PHOTOS.map((p, i) => {
   const el = document.createElement('div');
@@ -161,7 +167,15 @@ const cards = PHOTOS.map((p, i) => {
     const [x, y, w, h] = p.trim;
     img.style.cssText = `position:absolute;width:${100 / w}%;height:${100 / h}%;left:${-100 * x / w}%;top:${-100 * y / h}%`;
   }
-  el.append(img);
+  if (p.page) {
+    const a = document.createElement('a');
+    a.href = p.page;
+    a.draggable = false;
+    a.tabIndex = i ? -1 : 0;
+    a.append(img);
+    a.addEventListener('click', e => { if (e.detail && !openIt) e.preventDefault(); });   // only from the middle, never after a drag
+    el.append(a);
+  } else el.append(img);
   stage.append(el);
   return { el, img, w: 0, h: 0, rest: {} };
 });
@@ -234,6 +248,7 @@ function tick(now) {
 function goTo(t) {
   target = Math.round(t);
   live.textContent = PHOTOS[mod(target, N)].name;
+  cards.forEach((c, i) => { const a = c.el.querySelector('a'); if (a) a.tabIndex = i === mod(target, N) ? 0 : -1; });
   if (still.matches) { pos = target; vel = 0; draw(); return; }
   if (!raf) { last = performance.now(); raf = requestAnimationFrame(tick); }
 }
@@ -251,6 +266,7 @@ stage.addEventListener('pointerdown', e => {
 stage.addEventListener('pointermove', e => {
   if (!drag) {
     const c = cardAt(e), middle = c && +c.dataset.i === mod(target, N);
+    stage.classList.toggle('open', !!(middle && PHOTOS[c.dataset.i].page));
     stage.classList.toggle('left', !middle && side(e) < 0);
     stage.classList.toggle('right', !middle && side(e) > 0);
     return;
@@ -276,6 +292,7 @@ stage.addEventListener('pointermove', e => {
 function release(e) {
   if (!drag || e.pointerId !== drag.id) return;
   const g = drag; drag = null;
+  openIt = false;
   stage.classList.remove('dragging');
   if (g.moved) {
     const v = e.timeStamp - g.lt > 90 ? 0 : g.v;
@@ -284,6 +301,7 @@ function release(e) {
   } else if (e.type === 'pointerup') {
     if (g.card) {
       const d = Math.round(wrap(+g.card.dataset.i - target));
+      openIt = !d && e.type === 'pointerup';
       if (d) step(d);                              // click a side photo: it comes to the middle
     } else step(side(e));                          // click the black beside them: move one
   }
