@@ -70,15 +70,15 @@ p+p{margin-top:1em}
 .wall,.col,.row{display:flex;gap:var(--gap)}
 .wall{align-items:flex-start}
 .col{flex-direction:column;min-width:0}
-.left{width:31.690cqw}
-.right{width:63.910cqw}
-.stack{width:30.859cqw}
-.print{width:28.651cqw}
+.left{width:31.535cqw}
+.right{width:64.065cqw}
+.stack{width:31.533cqw}
+.print{width:28.132cqw}
 .gallery img,.gallery video{
   display:block;width:100%;height:auto;aspect-ratio:var(--r);object-fit:cover;
 }
 .row>img{flex:calc(var(--r)) 1 0;width:0;min-width:0}   /* pictures in a row share one height */
-.gallery .print{flex:none;width:28.651cqw}
+.gallery .print{flex:none;width:28.132cqw}
 .gallery video{background:#1b0b3b;pointer-events:none}
 .gallery video::-webkit-media-controls,
 .gallery video::-webkit-media-controls-start-playback-button{display:none!important;-webkit-appearance:none}
@@ -125,7 +125,7 @@ p+p{margin-top:1em}
             <img src="bedroom.png" style="--r:1/1" alt="3D bedroom scene">
           </div>
 
-          <video src="marquee%20mockup1.mp4" style="--r:4/1" autoplay muted loop playsinline disablepictureinpicture disableremoteplayback tabindex="-1" aria-label="Dancing with the Stars marquee animation"></video>
+          <video src="marquee%20mockup1.mp4#t=2" style="--r:4/1" autoplay muted loop playsinline disablepictureinpicture disableremoteplayback preload="auto" tabindex="-1" aria-label="Dancing with the Stars marquee animation"></video>
 
           <div class="row split">
             <img src="mioraahsinspoboard.jpg" style="--r:3/4" alt="Jewelry inspiration board" loading="lazy">
@@ -134,9 +134,9 @@ p+p{margin-top:1em}
 
           <div class="row split">
             <div class="col stack">
-              <img src="fighters.png" style="--r:3/2" alt="UFC fighters artwork" loading="lazy">
+              <img src="fighters.jpg" style="--r:2346/1454" alt="UFC fighters artwork" loading="lazy">
               <div class="row">
-                <img src="bracelet.png" style="--r:1/1" alt="Green bracelet 3D render" loading="lazy">
+                <img src="bracelet.png" style="--r:1/1" alt="Teeth bracelet 3D render" loading="lazy">
                 <img src="earrings.png" style="--r:1/1" alt="Cross earrings 3D render" loading="lazy">
               </div>
             </div>
@@ -163,13 +163,21 @@ function size() {
 addEventListener('resize', size);
 size();
 
-/* Keep the marquee video playing if the browser ever pauses it. */
+/* The marquee video starts at START seconds each time it scrolls into view,
+   then loops for as long as it stays on screen. */
+const START = 2;
 const video = document.querySelector('video');
-const play = () => video.play().catch(() => {});
+let onScreen = false;
+const play = () => { if (onScreen && !document.hidden) video.play().catch(() => {}); };
 video.muted = true;
-play();
-document.addEventListener('visibilitychange', () => { if (!document.hidden) play(); });
-addEventListener('touchstart', play, { once: true, passive: true });
+new IntersectionObserver(([e]) => {
+  if (e.isIntersecting === onScreen) return;
+  onScreen = e.isIntersecting;
+  if (onScreen) play();
+  else { video.pause(); video.currentTime = START; }   // off screen: wait at START
+}, { threshold: 0.25 }).observe(video);
+document.addEventListener('visibilitychange', play);
+addEventListener('touchstart', play, { passive: true });
 addEventListener('pageshow', play);
 </script>
 </body>
