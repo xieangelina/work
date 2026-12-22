@@ -66,7 +66,7 @@ p+p{margin-top:1em}
   -webkit-tap-highlight-color:transparent;
 }
 .card{
-  position:absolute;left:50%;top:47.5%;
+  position:absolute;left:50%;top:47.5%;overflow:hidden;
   visibility:hidden;
   will-change:transform,opacity;
   backface-visibility:hidden;
@@ -118,13 +118,14 @@ p+p{margin-top:1em}
    The first photo starts in the middle.
    ===================================================================== */
 const PHOTOS = [
-  { src: 'assets/home-is-strange.jpg',  w: 1600, h: 1200, name: 'Home Is Strange book' },
-  { src: 'assets/princess-vs-poop.jpg', w: 1236, h: 1600, name: 'Princess vs. Poop game poster' },
-  { src: 'assets/ensoma.jpg',           w: 1600, h: 1068, name: 'ensoma app screens' },
-  { src: 'assets/jewelry.jpg',          w: 1068, h: 1600, name: 'Jewelry portrait' },
-  { src: 'assets/world-cup.jpg',        w: 1600, h: 900,  name: 'World Cup subway screens' },
-  { src: 'assets/central-park.jpg',     w: 914,  h: 1600, name: 'Central Park Conservancy post' },
-  { src: 'assets/remixcx.jpg',          w: 1600, h: 1277, name: 'remixcx app screens' },
+  { src: 'LIS book mockup.jpg', w: 3000, h: 2250, name: 'Home Is Strange book' },
+  { src: 'princessvspoop.png',  w: 1545, h: 2000, name: 'Princess vs. Poop game poster' },
+  { src: 'ensoma.png',          w: 6588, h: 4396, name: 'ensoma app screens' },
+  { src: 'mioraahs.jpg',        w: 1309, h: 1961, name: 'Jewelry portrait' },
+  { src: 'world cup.jpg',       w: 1920, h: 1080, name: 'World Cup subway screens' },
+  { src: 'central park.jpg',    w: 1170, h: 2048, name: 'Central Park Conservancy post' },
+  // trim hides the empty border around this picture: [left, top, width, height] as parts of the whole image
+  { src: 'remixcx.png',         w: 1786, h: 1425, name: 'remixcx app screens', trim: [476 / 2732, 50 / 1536, 1786 / 2732, 1425 / 1536] },
 ];
 
 /* Look of the carousel. Sizes are for a 1428px wide window and scale from there. */
@@ -152,9 +153,13 @@ const cards = PHOTOS.map((p, i) => {
   el.className = 'card';
   el.dataset.i = i;
   const img = new Image();
-  img.src = p.src;
+  img.src = encodeURI(p.src);
   img.alt = p.name;
   img.draggable = false;
+  if (p.trim) {
+    const [x, y, w, h] = p.trim;
+    img.style.cssText = `position:absolute;width:${100 / w}%;height:${100 / h}%;left:${-100 * x / w}%;top:${-100 * y / h}%`;
+  }
   el.append(img);
   stage.append(el);
   return { el, img, w: 0, h: 0, rest: {} };
