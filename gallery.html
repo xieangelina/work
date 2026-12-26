@@ -77,11 +77,14 @@ p+p{margin-top:1em}
 .gallery img,.gallery video{
   display:block;width:100%;height:auto;aspect-ratio:var(--r);object-fit:cover;
 }
-.row>img{flex:calc(var(--r)) 1 0;width:0;min-width:0}   /* pictures in a row share one height */
+.row>img,.row>video{flex:calc(var(--r)) 1 0;width:0;min-width:0}   /* pictures in a row share one height */
 .gallery .print{flex:none;width:28.132cqw}
 .gallery video{background:#1b0b3b;pointer-events:none}
 .gallery video::-webkit-media-controls,
 .gallery video::-webkit-media-controls-start-playback-button{display:none!important;-webkit-appearance:none}
+
+.bottom{margin-top:var(--gap)}
+.gallery .bottom video{background:#111}
 
 /* phones: one column, small pictures stay in pairs */
 @media(max-width:700px){
@@ -89,7 +92,7 @@ p+p{margin-top:1em}
   .wall{flex-direction:column}
   .left,.right,.stack,.gallery .print{width:100%}
   .row.split{flex-direction:column}
-  .row.split>img{flex:none;width:100%}
+  .row.split>img,.row.split>video{flex:none;width:100%}
 }
 
 @media(max-width:600px){
@@ -125,7 +128,7 @@ p+p{margin-top:1em}
             <img src="bedroom.png" style="--r:1/1" alt="3D bedroom scene">
           </div>
 
-          <video src="marquee%20mockup1.mp4#t=2" style="--r:4/1" autoplay muted loop playsinline disablepictureinpicture disableremoteplayback preload="auto" tabindex="-1" aria-label="Dancing with the Stars marquee animation"></video>
+          <video data-start="2" src="marquee%20mockup1.mp4#t=2" style="--r:4/1" autoplay muted loop playsinline disablepictureinpicture disableremoteplayback preload="auto" tabindex="-1" aria-label="Dancing with the Stars marquee animation"></video>
 
           <div class="row split">
             <img src="mioraahsinspoboard.jpg" style="--r:3/4" alt="Jewelry inspiration board" loading="lazy">
@@ -145,6 +148,11 @@ p+p{margin-top:1em}
         </div>
 
       </div>
+
+      <div class="row split bottom">
+        <video src="outfrontsnapchattransition.mp4" style="--r:16/9" autoplay muted loop playsinline disablepictureinpicture disableremoteplayback preload="metadata" tabindex="-1" aria-label="OUTFRONT and Snapchat transition animation"></video>
+        <img src="girls%20should%20bite%20back.png" style="--r:11/17" alt="Girls should bite back poster" loading="lazy">
+      </div>
     </div>
   </section>
 </main>
@@ -163,22 +171,26 @@ function size() {
 addEventListener('resize', size);
 size();
 
-/* The marquee video starts at START seconds each time it scrolls into view,
-   then loops for as long as it stays on screen. */
-const START = 2;
-const video = document.querySelector('video');
-let onScreen = false;
-const play = () => { if (onScreen && !document.hidden) video.play().catch(() => {}); };
-video.muted = true;
-new IntersectionObserver(([e]) => {
-  if (e.isIntersecting === onScreen) return;
-  onScreen = e.isIntersecting;
-  if (onScreen) play();
-  else { video.pause(); video.currentTime = START; }   // off screen: wait at START
-}, { threshold: 0.25 }).observe(video);
+/* The videos loop silently while they are on screen. Each time one scrolls back into view
+   it starts over, from the number of seconds in its data-start (or from the beginning). */
+const videos = [...document.querySelectorAll('video')], seen = new Set();
+const play = () => { if (!document.hidden) seen.forEach(v => v.play().catch(() => {})); };
+const watch = new IntersectionObserver(list => list.forEach(({ target, isIntersecting }) => {
+  if (isIntersecting) { seen.add(target); play(); }
+  else { seen.delete(target); target.pause(); target.currentTime = +target.dataset.start || 0; }
+}), { threshold: 0.25 });
+videos.forEach(v => { v.muted = true; watch.observe(v); });
 document.addEventListener('visibilitychange', play);
 addEventListener('touchstart', play, { passive: true });
 addEventListener('pageshow', play);
+
+/* The bottom row uses the real shape of its video and poster, so neither is cropped. */
+const shape = (el, w, h) => { if (w && h) el.style.setProperty('--r', w + '/' + h); };
+const clip = document.querySelector('.bottom video'), poster = document.querySelector('.bottom img');
+const fitClip = () => shape(clip, clip.videoWidth, clip.videoHeight);
+const fitPoster = () => shape(poster, poster.naturalWidth, poster.naturalHeight);
+clip.addEventListener('loadedmetadata', fitClip); fitClip();
+poster.addEventListener('load', fitPoster); fitPoster();
 </script>
 </body>
 </html>
