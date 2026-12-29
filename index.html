@@ -88,24 +88,21 @@ p+p{margin-top:1em}
 .step:focus-visible{opacity:1}
 .prev{left:24px}.next{right:24px}
 
+/* phones: the three buttons keep the same proportion to the title as on a computer, with equal gaps */
+@media(max-width:700px){
+  nav{display:flex;justify-content:space-between;width:calc(100% - 48px);font-size:var(--text)}
+  nav a{padding:14px 8px}
+}
+
 @media(max-width:600px){
   :root{--side:calc(100% - 48px)}
 }
-
-/* ---------- phones: the photos are a list you scroll down ---------- */
-@media (max-width:700px), (max-height:500px) and (pointer:coarse){
-  html,body{height:auto}
-  body{min-height:100svh}
-  .stage{
-    flex:none;overflow:visible;touch-action:auto;
-    display:flex;flex-direction:column;align-items:center;gap:22px;
-    padding:26px 24px 72px;
-  }
-  .card{
-    position:relative;left:auto;top:auto;visibility:visible;will-change:transform;
-    width:min(100%,calc(68svh * var(--r)));aspect-ratio:var(--r);
-  }
-  .step,.card.again{display:none}
+/* phones held upright: the carousel turns up and down */
+@media (max-width:700px) and (orientation:portrait){
+  html,body{height:100svh;overscroll-behavior:none}
+  body{min-height:0}
+  .stage{touch-action:none}
+  .card{top:49%}
 }
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 </style>
@@ -134,9 +131,9 @@ p+p{margin-top:1em}
 /* =====================================================================
    PHOTOS: add, remove or reorder them here.
    w and h are the image's size in pixels (only the proportion matters).
-   The first photo starts in the middle and the second is on its right.
+   The first photo starts in the middle and the second comes right after it.
    remixcx and ensoma look alike, so they are kept 5 photos apart and never show together.
-   The two again: true lines are second copies that make that spacing work. Phones skip them.
+   The two again: true lines are second copies that make that spacing work.
    Add page: 'file-name.html' (or a full https:// address) to make a photo open a page when it is clicked in the middle.
    ===================================================================== */
 const PHOTOS = [
@@ -171,16 +168,18 @@ const stage = document.querySelector('.stage');
 const live = document.querySelector('.sr');
 const N = PHOTOS.length;
 const still = matchMedia('(prefers-reduced-motion: reduce)');
-const list = matchMedia('(max-width:700px), (max-height:500px) and (pointer:coarse)');   // phones scroll down a list instead (same rule as in the CSS)
+const upright = matchMedia('(max-width:700px) and (orientation:portrait)');   // phones: turns up and down (same rule as in the CSS)
+let down = false;     // true while the carousel turns up and down
+let edge = {};        // where the photos beside the middle one reach to, in pixels
+const long = c => down ? c.h : c.w;   // a photo's size along the direction it travels
 
 let openIt = false;   // true when the last click was on the middle photo
 
 /* ---------- build the cards ---------- */
 const cards = PHOTOS.map((p, i) => {
   const el = document.createElement('div');
-  el.className = p.again ? 'card again' : 'card';
+  el.className = 'card';
   el.dataset.i = i;
-  el.style.setProperty('--r', p.w / p.h);
   const img = new Image();
   img.src = encodeURI(p.src);
   img.alt = p.name;
@@ -195,30 +194,12 @@ const cards = PHOTOS.map((p, i) => {
     a.draggable = false;
     a.tabIndex = i ? -1 : 0;
     a.append(img);
-    a.addEventListener('click', e => { if (e.detail && !openIt && !list.matches) e.preventDefault(); });   // only from the middle, never after a drag
+    a.addEventListener('click', e => { if (e.detail && !openIt) e.preventDefault(); });   // only from the middle, never after a drag
     el.append(a);
   } else el.append(img);
   stage.append(el);
   return { el, img, w: 0, h: 0, rest: {} };
 });
-
-/* ---------- phones: photos grow a little as they reach the middle of the screen ---------- */
-let spots = [], waiting = 0;
-function measure() {
-  spots = cards.filter(c => c.el.offsetHeight).map(c => stage.offsetTop + c.el.offsetTop + c.el.offsetHeight / 2);
-  grow();
-}
-function grow() {
-  waiting = 0;
-  if (!list.matches || !spots.length) return;
-  const vh = innerHeight, max = Math.max(1, root.scrollHeight - vh), y = Math.min(max, Math.max(0, scrollY));
-  const t = y / max, focus = spots[0] * (1 - t) + (spots[spots.length - 1] - max) * t;   // first photo is full size at the top, last one at the bottom
-  cards.filter(c => c.el.offsetHeight).forEach((c, i) => {
-    const away = Math.min(1, Math.abs(spots[i] - y - focus) / (vh * 0.75));
-    c.el.style.transform = still.matches ? '' : `scale(${1 - 0.14 * away * away * (3 - 2 * away)})`;
-  });
-}
-addEventListener('scroll', () => { if (list.matches && !waiting) waiting = requestAnimationFrame(grow); }, { passive: true });
 
 /* ---------- position of every card ---------- */
 let pos = 0, vel = 0, target = 0, unit = 1, last = 0, raf = 0;
@@ -227,7 +208,6 @@ const wrap = d => mod(d + N / 2, N) - N / 2;      // shortest way around the loo
 const mix = (a, b, t) => a + (b - a) * t;
 
 function draw() {
-  if (list.matches) return;
   cards.forEach((c, i) => {
     const d = wrap(i - pos), a = Math.abs(d);
     const fade = Math.min(1, Math.max(0, (2.5 - a) / 0.45));
@@ -239,16 +219,17 @@ function draw() {
       // The outgoing and incoming photos sit side by side at the halfway point,
       // so they trade places without one popping in front of the other.
       scale = mix(1, near.s, a);
-      const half = c.w * mix(1, near.s, 0.5) / 2 + 5 * unit;
+      const half = long(c) * mix(1, near.s, 0.5) / 2 + 5 * unit;
       x = a * (4 * half - near.x) + a * a * (2 * near.x - 4 * half);
     } else {
       const t = Math.min(a - 1, 1);
       scale = mix(near.s, far.s, t);
       x = mix(near.x, far.x, t);
-      if (a > 2) { scale *= 1 - (a - 2) * 0.3; x -= (a - 2) * 90 * unit; }
+      if (a > 2) { scale *= 1 - (a - 2) * 0.3; x -= (a - 2) * edge.far / 6; }
     }
     const s = c.el.style;
-    s.transform = `translate3d(${Math.sign(d) * x - c.w / 2}px,${-c.h / 2}px,0) scale(${scale})`;
+    const go = Math.sign(d) * x;
+    s.transform = `translate3d(${(down ? 0 : go) - c.w / 2}px,${(down ? go : 0) - c.h / 2}px,0) scale(${scale})`;
     s.zIndex = 50 - Math.round(a * 10);
     s.opacity = fade;
     s.visibility = 'visible';
@@ -261,11 +242,11 @@ function arrange() {
   cards.forEach((mid, m) => [-1, 1].forEach(dir => {
     const a = cards[mod(m + dir, N)], b = cards[mod(m + 2 * dir, N)];
     const as = Math.min(LOOK.side, LOOK.sideMax * mid.w / a.w, LOOK.sideMax * mid.h / a.h);
-    const aw = a.w * as;
-    const ax = Math.min(LOOK.sideEdge * unit - aw / 2, mid.w / 2 - LOOK.tuck * unit + aw / 2);
+    const aw = long(a) * as;
+    const ax = Math.min(edge.side - aw / 2, long(mid) / 2 - edge.tuck + aw / 2);
     const bs = Math.min(LOOK.far, LOOK.farMax * mid.w / b.w, LOOK.farMax * mid.h / b.h, 0.9 * a.h * as / b.h);
-    const bw = b.w * bs;
-    const bx = Math.min(LOOK.farEdge * unit - bw / 2, ax + aw / 2 - LOOK.tuck * unit + bw / 2);
+    const bw = long(b) * bs;
+    const bx = Math.min(edge.far - bw / 2, ax + aw / 2 - edge.tuck + bw / 2);
     (a.rest[dir] ??= {}).near = { s: as, x: ax };
     (b.rest[dir] ??= {}).far = { s: bs, x: bx };
   }));
@@ -287,7 +268,6 @@ function tick(now) {
   raf = requestAnimationFrame(tick);
 }
 function goTo(t) {
-  if (list.matches) return;
   target = Math.round(t);
   live.textContent = PHOTOS[mod(target, N)].name;
   cards.forEach((c, i) => { const a = c.el.querySelector('a'); if (a) a.tabIndex = i === mod(target, N) ? 0 : -1; });
@@ -298,15 +278,15 @@ const step = n => goTo(target + n);
 
 /* ---------- click, drag and swipe ---------- */
 let drag = null;
-const side = e => { const r = stage.getBoundingClientRect(); return e.clientX < r.left + r.width / 2 ? -1 : 1; };
+const along = e => down ? e.clientY : e.clientX;
+const side = e => { const r = stage.getBoundingClientRect(); return along(e) < (down ? r.top + r.height / 2 : r.left + r.width / 2) ? -1 : 1; };
 const cardAt = e => e.target.closest?.('.card');
 
 stage.addEventListener('pointerdown', e => {
-  if (list.matches || e.button || e.target.closest('.step')) return;
-  drag = { id: e.pointerId, x: e.clientX, from: pos, moved: false, card: cardAt(e), v: 0, lx: e.clientX, lt: e.timeStamp };
+  if (e.button || e.target.closest('.step')) return;
+  drag = { id: e.pointerId, x: along(e), from: pos, moved: false, card: cardAt(e), v: 0, lx: along(e), lt: e.timeStamp };
 });
 stage.addEventListener('pointermove', e => {
-  if (list.matches) return;
   if (!drag) {
     const c = cardAt(e), middle = c && +c.dataset.i === mod(target, N);
     stage.classList.toggle('open', !!(middle && PHOTOS[c.dataset.i].page));
@@ -315,20 +295,20 @@ stage.addEventListener('pointermove', e => {
     return;
   }
   if (e.pointerId !== drag.id) return;
-  const dx = e.clientX - drag.x;
+  const dx = along(e) - drag.x;
   if (!drag.moved) {
     if (Math.abs(dx) < 6) return;
     drag.moved = true;
-    drag.x = e.clientX; drag.from = pos;           // pick up from wherever the photos are now
+    drag.x = along(e); drag.from = pos;           // pick up from wherever the photos are now
     cancelAnimationFrame(raf); raf = 0; vel = 0;
     stage.setPointerCapture(e.pointerId);
     stage.classList.add('dragging');
     return;
   }
-  const per = 340 * unit;                          // pixels of drag for one photo
+  const per = down ? edge.far * 0.8 : 340 * unit;                          // pixels of drag for one photo
   const dt = Math.max(1, e.timeStamp - drag.lt);
-  drag.v = mix(drag.v, -(e.clientX - drag.lx) / per / dt * 1000, 0.4);
-  drag.lx = e.clientX; drag.lt = e.timeStamp;
+  drag.v = mix(drag.v, -(along(e) - drag.lx) / per / dt * 1000, 0.4);
+  drag.lx = along(e); drag.lt = e.timeStamp;
   pos = drag.from - dx / per;
   draw();
 });
@@ -356,24 +336,23 @@ stage.addEventListener('pointercancel', release);
 document.querySelector('.prev').onclick = () => step(-1);
 document.querySelector('.next').onclick = () => step(1);
 addEventListener('keydown', e => {
-  if (list.matches || e.metaKey || e.ctrlKey || e.altKey) return;
-  if (e.key === 'ArrowLeft') { e.preventDefault(); step(-1); }
-  if (e.key === 'ArrowRight') { e.preventDefault(); step(1); }
+  if (e.metaKey || e.ctrlKey || e.altKey) return;
+  if (e.key === 'ArrowLeft' || (down && e.key === 'ArrowUp')) { e.preventDefault(); step(-1); }
+  if (e.key === 'ArrowRight' || (down && e.key === 'ArrowDown')) { e.preventDefault(); step(1); }
 });
 let wheel = 0, wheelAt = 0, wheelLock = 0;
 stage.addEventListener('wheel', e => {
-  if (list.matches || Math.abs(e.deltaX) <= Math.abs(e.deltaY)) return;
+  if (!down && Math.abs(e.deltaX) <= Math.abs(e.deltaY)) return;
   e.preventDefault();
   const t = e.timeStamp;
   if (t - wheelAt > 160) { wheel = 0; wheelLock = 0; }
   wheelAt = t;
   if (t < wheelLock) return;
-  wheel += e.deltaX;
+  wheel += down ? e.deltaY : e.deltaX;
   if (Math.abs(wheel) > 45) { step(Math.sign(wheel)); wheel = 0; wheelLock = t + 420; }
 }, { passive: false });
 
 /* ---------- sizes ---------- */
-let wasList = null;
 function layout() {
   // Snap the lettering to whole screen pixels so its squares stay sharp.
   const dpr = devicePixelRatio || 1, vw = root.clientWidth;
@@ -383,25 +362,21 @@ function layout() {
   root.style.setProperty('--nav', (dpr > 1 ? Math.floor(nav) : Math.round(nav)) / dpr * 10 + 'px');
   root.style.setProperty('--text', vw < 700 ? snap(2) : 'var(--nav)');
 
-  const down = list.matches;
-  if (down !== wasList) {                          // turned the phone or resized the window: start clean
-    wasList = down;
-    cancelAnimationFrame(raf); raf = 0; drag = null; pos = target = 0; vel = 0;
-    stage.classList.remove('open', 'left', 'right', 'dragging');
-    if (down) stage.removeAttribute('aria-roledescription'); else stage.setAttribute('aria-roledescription', 'carousel');
-    cards.forEach((c, i) => {
-      for (const k of ['width', 'height', 'transform', 'opacity', 'visibility', 'z-index']) c.el.style.removeProperty(k);
-      const a = c.el.querySelector('a');
-      if (a) a.tabIndex = down || !i ? 0 : -1;
-    });
-  }
-  if (down) { measure(); return; }
-
   const W = stage.clientWidth, H = stage.clientHeight;
   if (!W) return;
-  unit = Math.min(Math.max(Math.min(1, W / 720), W / 1428), (H - 48) / LOOK.maxH);
+  down = upright.matches;
+  let maxW, maxH, area;
+  if (down) {
+    unit = 1;
+    maxW = Math.min(W - 48, 560); maxH = H * 0.6; area = maxW * maxH * 0.65;
+    edge = { side: H * 0.395, far: H * 0.482, tuck: 14 };
+  } else {
+    unit = Math.min(Math.max(Math.min(1, W / 720), W / 1428), (H - 48) / LOOK.maxH);
+    maxW = LOOK.maxW * unit; maxH = LOOK.maxH * unit; area = LOOK.area * unit * unit;
+    edge = { side: LOOK.sideEdge * unit, far: LOOK.farEdge * unit, tuck: LOOK.tuck * unit };
+  }
   cards.forEach((c, i) => {
-    const p = PHOTOS[i], f = Math.min(LOOK.maxW / p.w, LOOK.maxH / p.h, Math.sqrt(LOOK.area / (p.w * p.h))) * unit;
+    const p = PHOTOS[i], f = Math.min(maxW / p.w, maxH / p.h, Math.sqrt(area / (p.w * p.h)));
     c.w = Math.round(p.w * f); c.h = Math.round(p.h * f);
     c.el.style.width = c.w + 'px';
     c.el.style.height = c.h + 'px';
@@ -415,7 +390,7 @@ layout();
 // Coming back with the browser's Back button also starts on the first photo.
 addEventListener('pageshow', e => { if (e.persisted) { pos = target = 0; vel = 0; draw(); } });
 
-if (!list.matches) cards.forEach(c => c.img.decode?.().catch(() => {}));   // get every photo ready before it is needed
+cards.forEach(c => c.img.decode?.().catch(() => {}));   // get every photo ready before it is needed
 </script>
 </body>
 </html>
